@@ -13,22 +13,17 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Spotify Liner Notes",
-  description: "Spotify Liner Notes is a tool to generate detailed information about songs and artists.",
+  title: "Liner Notes",
+  description: "A radio host for your Spotify, voiced by ElevenLabs",
 };
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en">
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased bg-gradient-to-b from-black to-gray-900 text-white min-h-screen`}
-      >
-        {children}
-      </body>
+    <html
+      lang="en"
+      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+    >
+      <body className="min-h-full flex flex-col bg-black text-white">{children}</body>
     </html>
   );
 }

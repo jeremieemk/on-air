@@ -1,46 +1,41 @@
 "use client";
 
-import { useEffect, useState } from 'react';
-import { generateCodeChallenge, generateCodeVerifier } from './utils/spotifyAuth';
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { getAccessToken, startLogin } from "@/lib/spotify-auth";
 
 export default function Home() {
+  const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
 
-  // Spotify only accepts 127.0.0.1 (not localhost) as a loopback redirect URI,
-  // and localStorage is per-origin, so keep the whole flow on 127.0.0.1
   useEffect(() => {
-    if (window.location.hostname === 'localhost') {
-      window.location.hostname = '127.0.0.1';
+    // Spotify only accepts 127.0.0.1 (not localhost) as a local redirect URI,
+    // and the token is stored per origin, so keep the whole app on 127.0.0.1
+    if (window.location.hostname === "localhost") {
+      window.location.hostname = "127.0.0.1";
+      return;
     }
-  }, []);
-
-  const handleSpotifyLogin = async () => {
-    setIsLoading(true);
-    try {
-      const verifier = generateCodeVerifier();
-      localStorage.setItem('spotify_code_verifier', verifier);
-      const challenge = await generateCodeChallenge(verifier);
-      const response = await fetch(`/api/auth?code_challenge=${challenge}`);
-      const data = await response.json();
-      
-      if (data.authUrl) {
-        window.location.href = data.authUrl;
-      }
-    } catch (error) {
-      console.error('Failed to initiate Spotify auth:', error);
-      setIsLoading(false);
-    }
-  };
+    getAccessToken().then((token) => token && router.replace("/player"));
+  }, [router]);
 
   return (
-    <div className="flex flex-col items-center justify-center h-screen">
-      <button 
-        onClick={handleSpotifyLogin}
+    <main className="flex flex-1 flex-col items-center justify-center gap-8 p-6 text-center">
+      <div className="space-y-3">
+        <h1 className="text-4xl font-semibold tracking-tight">Liner Notes</h1>
+        <p className="max-w-sm text-neutral-400">
+          A radio host for your Spotify. When a song ends, a voice tells you the story behind it.
+        </p>
+      </div>
+      <button
+        onClick={() => {
+          setIsLoading(true);
+          startLogin().catch(() => setIsLoading(false));
+        }}
         disabled={isLoading}
-        className="px-4 py-2 bg-green-500 text-white rounded hover:bg-green-600 transition-colors disabled:bg-green-300"
+        className="rounded-full bg-[#1ed760] px-6 py-3 font-medium text-black transition hover:brightness-110 disabled:opacity-60"
       >
-        {isLoading ? 'Loading...' : 'Log in to Spotify!'}
+        {isLoading ? "Opening Spotify…" : "Connect Spotify"}
       </button>
-    </div>
+    </main>
   );
 }
