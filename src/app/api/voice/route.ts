@@ -1,4 +1,5 @@
 import { ElevenLabsClient } from "@elevenlabs/elevenlabs-js";
+import { toWords, type Voice } from "@/lib/voice";
 
 export const maxDuration = 60;
 
@@ -15,13 +16,17 @@ export async function POST(request: Request) {
   }
 
   try {
-    // Stream the audio through as it is generated instead of buffering the whole file
-    const audio = await elevenlabs.textToSpeech.stream(VOICE_ID, {
+    // Audio plus the timing of every character, so the transcript can follow the voice
+    const result = await elevenlabs.textToSpeech.convertWithTimestamps(VOICE_ID, {
       text,
       modelId: MODEL_ID,
       outputFormat: "mp3_44100_128",
     });
-    return new Response(audio, { headers: { "Content-Type": "audio/mpeg" } });
+    const alignment = result.alignment;
+    const words = alignment
+      ? toWords(alignment.characters, alignment.characterStartTimesSeconds)
+      : [];
+    return Response.json({ audioBase64: result.audioBase64, words } satisfies Voice);
   } catch (error) {
     console.error("ElevenLabs error:", error);
     return Response.json({ error: "Could not generate the voice" }, { status: 502 });

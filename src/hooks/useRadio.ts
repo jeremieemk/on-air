@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { Voice, Word } from "@/lib/voice";
 import type { Commentary } from "@/lib/commentary";
 import * as spotify from "@/lib/spotify";
 import type { Track } from "@/lib/track";
@@ -11,6 +12,8 @@ const END_WINDOW_MS = 2500;
 // If the song changes this close to its end, it finished on its own (we missed the window), rather than being skipped
 const NATURAL_END_MS = 8000;
 const MAX_CACHED = 20;
+// A voice sounds louder than mastered music at the same level, so play it a bit below Spotify's volume
+const VOICE_LEVEL = 0.8;
 
 export type CommentaryStatus = "writing" | "voicing" | "ready" | "error";
 
@@ -18,6 +21,7 @@ export type Prepared = {
   status: CommentaryStatus;
   commentary?: Commentary;
   audioUrl?: string;
+  words?: Word[];
 };
 
 // What to do with Spotify once the commentary has been spoken
@@ -47,6 +51,9 @@ export function useRadio() {
   const [onAir, setOnAir] = useState(false);
   const [prepared, setPrepared] = useState<Record<string, Prepared>>({});
   const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const [lastSpokenId, setLastSpokenId] = useState<string | null>(null);
+  // Seconds into the commentary being spoken, to show the words as they are said
+  const [elapsed, setElapsed] = useState(0);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const finishRef = useRef<(() => void) | null>(null);
@@ -66,6 +73,10 @@ export function useRadio() {
         const state = await spotify.getPlayerState();
         if (stopped) return;
         setTrack((prev) => (prev?.id === state.track?.id ? prev : state.track));
+        // Match the commentary to Spotify's volume slider, live
+        if (audioRef.current && state.volumePercent !== null) {
+          audioRef.current.volume = (state.volumePercent / 100) * VOICE_LEVEL;
+        }
         setProgressMs(state.progressMs);
         setIsPlaying(state.isPlaying);
       } catch (error) {
@@ -109,9 +120,11 @@ export function useRadio() {
           body: JSON.stringify({ text: commentary.script }),
         });
         if (!voice.ok) throw new Error((await voice.json()).error);
-        const audioUrl = URL.createObjectURL(await voice.blob());
+        const { audioBase64, words }: Voice = await voice.json();
+        const bytes = Uint8Array.from(atob(audioBase64), (c) => c.charCodeAt(0));
+        const audioUrl = URL.createObjectURL(new Blob([bytes], { type: "audio/mpeg" }));
 
-        update({ status: "ready", commentary, audioUrl });
+        update({ status: "ready", commentary, audioUrl, words });
       } catch (error) {
         console.error("Commentary failed:", error);
         setPrepared((all) => ({ ...all, [id]: { ...all[id], status: "error" } }));
@@ -130,6 +143,8 @@ export function useRadio() {
 
     spokenRef.current.add(trackId);
     setSpeakingId(trackId);
+    setLastSpokenId(trackId);
+    setElapsed(0);
     await spotify.pause().catch(console.error);
 
     const done = () => {
@@ -146,6 +161,17 @@ export function useRadio() {
       done();
     });
   }, []);
+
+  // Follow the voice frame by frame while it speaks
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!speakingId || !audio) return;
+    let frame = requestAnimationFrame(function tick() {
+      setElapsed(audio.currentTime);
+      frame = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [speakingId]);
 
   const stopSpeaking = useCallback(() => {
     audioRef.current?.pause();
@@ -197,7 +223,9 @@ export function useRadio() {
     goOnAir,
     goOffAir,
     current: track ? prepared[track.id] : undefined,
-    speaking: speakingId ? { trackId: speakingId, ...prepared[speakingId] } : null,
+    speaking: speakingId ? { trackId: speakingId, elapsed, ...prepared[speakingId] } : null,
+    // The last commentary heard, for reading it again
+    lastSpoken: lastSpokenId ? { trackId: lastSpokenId, ...prepared[lastSpokenId] } : null,
     // Hear the current song's commentary now, then carry on with the song
     speakNow: () => track && speak(track.id, "resume"),
     stopSpeaking,

@@ -18,6 +18,8 @@ export type PlayerState = {
   track: Track | null;
   progressMs: number;
   isPlaying: boolean;
+  // Spotify's volume slider, 0-100. Null when the device doesn't report it
+  volumePercent: number | null;
 };
 
 type SpotifyItem = {
@@ -31,13 +33,16 @@ type SpotifyItem = {
 export async function getPlayerState(): Promise<PlayerState> {
   const response = await spotify("/me/player");
   // 204: nothing is playing on any device
-  if (response.status === 204) return { track: null, progressMs: 0, isPlaying: false };
+  if (response.status === 204) {
+    return { track: null, progressMs: 0, isPlaying: false, volumePercent: null };
+  }
   if (!response.ok) throw new Error(`Spotify error ${response.status}`);
 
   const data = await response.json();
   const item: SpotifyItem | null = data.item;
+  const volumePercent: number | null = data.device?.volume_percent ?? null;
   // Podcasts and ads have no artists; treat them as nothing playing
-  if (!item?.artists) return { track: null, progressMs: 0, isPlaying: data.is_playing };
+  if (!item?.artists) return { track: null, progressMs: 0, isPlaying: data.is_playing, volumePercent };
 
   return {
     track: {
@@ -50,6 +55,7 @@ export async function getPlayerState(): Promise<PlayerState> {
     },
     progressMs: data.progress_ms ?? 0,
     isPlaying: data.is_playing,
+    volumePercent,
   };
 }
 
