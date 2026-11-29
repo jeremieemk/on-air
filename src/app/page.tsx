@@ -1,14 +1,26 @@
 "use client";
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { generateCodeChallenge, generateCodeVerifier } from './utils/spotifyAuth';
 
 export default function Home() {
   const [isLoading, setIsLoading] = useState(false);
 
+  // Spotify only accepts 127.0.0.1 (not localhost) as a loopback redirect URI,
+  // and localStorage is per-origin, so keep the whole flow on 127.0.0.1
+  useEffect(() => {
+    if (window.location.hostname === 'localhost') {
+      window.location.hostname = '127.0.0.1';
+    }
+  }, []);
+
   const handleSpotifyLogin = async () => {
     setIsLoading(true);
     try {
-      const response = await fetch('/api/auth');
+      const verifier = generateCodeVerifier();
+      localStorage.setItem('spotify_code_verifier', verifier);
+      const challenge = await generateCodeChallenge(verifier);
+      const response = await fetch(`/api/auth?code_challenge=${challenge}`);
       const data = await response.json();
       
       if (data.authUrl) {

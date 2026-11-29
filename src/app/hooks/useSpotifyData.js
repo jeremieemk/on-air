@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { clearTokens } from "../utils/spotifyAuth";
 
 export function useSpotifyData(accessToken) {
   const [spotifyData, setSpotifyData] = useState(null);
@@ -28,7 +29,7 @@ export function useSpotifyData(accessToken) {
 
         if (response.status === 401) {
           setError("Authentication error");
-          localStorage.removeItem("spotify_access_token");
+          clearTokens();
           window.location.href = "/";
           return;
         }
