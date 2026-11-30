@@ -1,5 +1,6 @@
 export type Word = { text: string; start: number };
-export type Voice = { audioBase64: string; words: Word[] };
+// duration: seconds until the last word is finished
+export type Voice = { audioBase64: string; words: Word[]; duration: number };
 
 // Turn ElevenLabs' per-character timings into words, each with the time it starts being spoken
 export function toWords(characters: string[], startTimes: number[]): Word[] {

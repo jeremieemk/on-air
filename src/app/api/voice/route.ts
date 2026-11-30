@@ -26,7 +26,8 @@ export async function POST(request: Request) {
     const words = alignment
       ? toWords(alignment.characters, alignment.characterStartTimesSeconds)
       : [];
-    return Response.json({ audioBase64: result.audioBase64, words } satisfies Voice);
+    const duration = alignment?.characterEndTimesSeconds.at(-1) ?? 0;
+    return Response.json({ audioBase64: result.audioBase64, words, duration } satisfies Voice);
   } catch (error) {
     console.error("ElevenLabs error:", error);
     return Response.json({ error: "Could not generate the voice" }, { status: 502 });

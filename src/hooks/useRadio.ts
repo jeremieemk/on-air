@@ -1,251 +1,112 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Voice, Word } from "@/lib/voice";
-import type { Commentary } from "@/lib/commentary";
+import { createDucker } from "@/lib/ducking";
 import * as spotify from "@/lib/spotify";
-import type { Track } from "@/lib/track";
+import { useCommentaries } from "./useCommentaries";
+import { usePlayerState } from "./usePlayerState";
+import { useVoicePlayer } from "./useVoicePlayer";
 
-const POLL_MS = 1000;
-// Start speaking when the song has this much left, so the next song never starts first
-const END_WINDOW_MS = 2500;
-// If the song changes this close to its end, it finished on its own (we missed the window), rather than being skipped
-const NATURAL_END_MS = 8000;
-// Prepare the commentary (research, then voice) only when the song has this much left, so skipped songs
-// cost nothing. Research takes about 5 seconds and the voice about 8, so this leaves plenty of margin.
-const PREPARE_AHEAD_MS = 60_000;
-// A failed commentary is retried, so that "on" always means a commentary at the end of the song
-const RETRY_DELAY_MS = 5000;
-const MAX_ATTEMPTS = 3;
-const MAX_CACHED = 20;
+// Prepare the commentary (research, then voice) only when the song has this much left, so skipped
+// songs cost nothing. It takes about 15 seconds and must be ready before the DJ starts talking over the end.
+const PREPARE_AHEAD_MS = 90_000;
+// Talk-over: the commentary ends this long before the song does, so the music comes back up
+// and the next song starts clean
+const END_MARGIN_MS = 3500;
+// The song's position is checked every second, so the start can be up to this late and still fit
+const START_TOLERANCE_MS = 2000;
+// When talking over isn't possible (the device refuses volume control, or the commentary was ready too late
+// to fit), pause the music when this much is left, speak, then go to the next song
+const PAUSE_WINDOW_MS = 2500;
 // A voice sounds louder than mastered music at the same level, so play it a bit below Spotify's volume
 const VOICE_LEVEL = 0.8;
 
-// writing: researching the song and writing the script; voicing: recording the voice
-export type CommentaryStatus = "writing" | "voicing" | "ready" | "error";
-
-export type Prepared = {
-  status: CommentaryStatus;
-  commentary?: Commentary;
-  audioUrl?: string;
-  words?: Word[];
-};
-
-// What to do with Spotify once the commentary has been spoken
-type After = "next" | "resume";
-
-// Tiny silent WAV, played on the first click so the browser lets us play audio later without a click
-const SILENCE =
-  "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
-
-// Keep only the most recent commentaries in memory
-function keepRecent(all: Record<string, Prepared>) {
-  const ids = Object.keys(all);
-  if (ids.length <= MAX_CACHED) return all;
-  const kept = { ...all };
-  for (const id of ids.slice(0, ids.length - MAX_CACHED)) {
-    if (kept[id].audioUrl) URL.revokeObjectURL(kept[id].audioUrl);
-    delete kept[id];
-  }
-  return kept;
-}
+// How the DJ speaks: over the end of the song (music ducked), or with the music paused before the next song
+type Mode = "over" | "pause";
 
 export function useRadio() {
-  const [track, setTrack] = useState<Track | null>(null);
-  const [progressMs, setProgressMs] = useState(0);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [loggedOut, setLoggedOut] = useState(false);
+  const player = usePlayerState();
+  const { track, progressMs, isPlaying, volumePercent, supportsVolume } = player;
+  const commentaries = useCommentaries();
+  const voice = useVoicePlayer();
+  const [ducker] = useState(createDucker);
+
   // Commentaries are off until the listener turns them on (the click also lets the browser play sound)
   const [enabled, setEnabled] = useState(false);
-  const [prepared, setPrepared] = useState<Record<string, Prepared>>({});
-  const [speakingId, setSpeakingId] = useState<string | null>(null);
-  // Seconds into the commentary being spoken, to show the words as they are said
-  const [elapsed, setElapsed] = useState(0);
-
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const finishRef = useRef<(() => void) | null>(null);
-  // Songs whose commentary is being prepared right now
-  const requestedRef = useRef(new Set<string>());
-  // Failed attempts per song, and when the last one failed
-  const failuresRef = useRef(new Map<string, { count: number; at: number }>());
   const spokenRef = useRef(new Set<string>());
-  const preparedRef = useRef(prepared);
+  const speakingId = voice.playingId;
+
+  const remainingMs = track ? track.durationMs - progressMs : Infinity;
+
+  // Prepare the commentary in the last stretch of the song
   useEffect(() => {
-    preparedRef.current = prepared;
-  }, [prepared]);
+    if (enabled && track && remainingMs <= PREPARE_AHEAD_MS) commentaries.prepare(track);
+  }, [enabled, track, remainingMs, commentaries]);
 
-  // 1. Watch what Spotify is playing
+  // The voice follows Spotify's volume slider, except while the music is ducked under it
   useEffect(() => {
-    let stopped = false;
-    const poll = async () => {
-      try {
-        const state = await spotify.getPlayerState();
-        if (stopped) return;
-        setTrack((prev) => (prev?.id === state.track?.id ? prev : state.track));
-        // Match the commentary to Spotify's volume slider, live
-        if (audioRef.current && state.volumePercent !== null) {
-          audioRef.current.volume = (state.volumePercent / 100) * VOICE_LEVEL;
-        }
-        setProgressMs(state.progressMs);
-        setIsPlaying(state.isPlaying);
-      } catch (error) {
-        if (error instanceof spotify.NotLoggedInError) setLoggedOut(true);
-        else console.error(error);
+    if (volumePercent !== null && !ducker.isDucked) voice.setVolume((volumePercent / 100) * VOICE_LEVEL);
+  }, [volumePercent, ducker, voice]);
+
+  const speak = useCallback(
+    async (trackId: string, mode: Mode) => {
+      const audioUrl = commentaries.get(trackId)?.audioUrl;
+      if (!audioUrl || voice.playingId) return;
+      spokenRef.current.add(trackId);
+      console.info("[radio] speaking", {
+        mode,
+        secondsLeftInSong: Math.round(remainingMs / 1000),
+        commentarySeconds: Math.round(commentaries.get(trackId)?.duration ?? 0),
+      });
+
+      if (mode === "over" && volumePercent !== null) {
+        ducker.duck(volumePercent);
+        voice.play(trackId, audioUrl, () => ducker.restore());
+        return;
       }
-    };
-    poll();
-    const interval = setInterval(poll, POLL_MS);
-    return () => {
-      stopped = true;
-      clearInterval(interval);
-    };
-  }, []);
 
-  const update = useCallback((id: string, p: Prepared) => {
-    // Keep the ref in step right away, so speak() can use a voice that was just recorded
-    preparedRef.current = { ...preparedRef.current, [id]: p };
-    setPrepared((all) => keepRecent({ ...all, [id]: p }));
-  }, []);
-
-  // 2. Prepare a song's commentary: research and write the script, then record the voice
-  const prepare = useCallback(
-    async (song: Track) => {
-      const { id, title, artist, album } = song;
-      // Already prepared or in progress
-      const existing = preparedRef.current[id];
-      if (requestedRef.current.has(id) || (existing && existing.status !== "error")) return;
-      // After a failure, wait a little before retrying, and give up after a few attempts
-      const failures = failuresRef.current.get(id);
-      if (failures && (failures.count >= MAX_ATTEMPTS || Date.now() - failures.at < RETRY_DELAY_MS)) return;
-      requestedRef.current.add(id);
-
-      let commentary: Commentary | undefined;
-      try {
-        update(id, { status: "writing" });
-        const res = await fetch("/api/commentary", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id, title, artist, album }),
-        });
-        if (!res.ok) throw new Error((await res.json()).error);
-        commentary = await res.json();
-
-        update(id, { status: "voicing", commentary });
-        const voice = await fetch("/api/voice", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: commentary!.script }),
-        });
-        if (!voice.ok) throw new Error((await voice.json()).error);
-        const { audioBase64, words }: Voice = await voice.json();
-        const bytes = Uint8Array.from(atob(audioBase64), (c) => c.charCodeAt(0));
-        const audioUrl = URL.createObjectURL(new Blob([bytes], { type: "audio/mpeg" }));
-        update(id, { status: "ready", commentary, audioUrl, words });
-      } catch (error) {
-        console.error("Commentary failed:", error);
-        failuresRef.current.set(id, { count: (failures?.count ?? 0) + 1, at: Date.now() });
-        update(id, { status: "error", commentary });
-      } finally {
-        requestedRef.current.delete(id);
-      }
+      await spotify.pause().catch(console.error);
+      voice.play(trackId, audioUrl, () => spotify.next().catch(console.error));
     },
-    [update]
+    [commentaries, voice, ducker, volumePercent, remainingMs]
   );
 
-  // Start preparing a minute before the end of the song, so it's ready when the song finishes
+  // Start speaking so the commentary ends just before the song does. If it can't fit any more
+  // (or the music can't be ducked), pause at the very end instead, so it never spills onto the next song.
   useEffect(() => {
-    if (enabled && track && track.durationMs - progressMs <= PREPARE_AHEAD_MS) prepare(track);
-  }, [enabled, track, progressMs, prepare]);
+    if (!enabled || !track || !isPlaying || speakingId || spokenRef.current.has(track.id)) return;
+    const duration = commentaries.get(track.id)?.duration;
+    if (!duration) return;
 
-  // 3. Speak: pause Spotify, play the commentary, then move on
-  const speak = useCallback(async (trackId: string, after: After) => {
-    const audioUrl = preparedRef.current[trackId]?.audioUrl;
-    const audio = audioRef.current;
-    // Already on air with another commentary
-    if (!audioUrl || !audio || finishRef.current) return;
+    const talkOverAt = duration * 1000 + END_MARGIN_MS;
+    const fitsOver = supportsVolume && remainingMs >= talkOverAt - START_TOLERANCE_MS;
+    if (fitsOver && remainingMs <= talkOverAt) speak(track.id, "over");
+    else if (!fitsOver && remainingMs <= PAUSE_WINDOW_MS) speak(track.id, "pause");
+  }, [enabled, track, isPlaying, speakingId, remainingMs, supportsVolume, commentaries, speak]);
 
-    spokenRef.current.add(trackId);
-    setSpeakingId(trackId);
-    setElapsed(0);
-    await spotify.pause().catch(console.error);
-
-    const done = () => {
-      audio.onended = audio.onerror = null;
-      finishRef.current = null;
-      setSpeakingId(null);
-      (after === "next" ? spotify.next() : spotify.play()).catch(console.error);
-    };
-    finishRef.current = done;
-    audio.onended = audio.onerror = done;
-    audio.src = audioUrl;
-    audio.play().catch((error) => {
-      console.error("Could not play the commentary:", error);
-      done();
-    });
-  }, []);
-
-  // Follow the voice frame by frame while it speaks
-  useEffect(() => {
-    const audio = audioRef.current;
-    if (!speakingId || !audio) return;
-    let frame = requestAnimationFrame(function tick() {
-      setElapsed(audio.currentTime);
-      frame = requestAnimationFrame(tick);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [speakingId]);
-
-  const stopSpeaking = useCallback(() => {
-    audioRef.current?.pause();
-    finishRef.current?.();
-  }, []);
-
-  // Trigger at the end of the song
-  useEffect(() => {
-    if (!enabled || !track || !isPlaying || speakingId) return;
-    const nearEnd = track.durationMs - progressMs <= END_WINDOW_MS;
-    if (nearEnd && preparedRef.current[track.id]?.status === "ready" && !spokenRef.current.has(track.id)) {
-      speak(track.id, "next");
-    }
-  }, [enabled, track, progressMs, isPlaying, speakingId, speak]);
-
-  // If a song ended before we caught it (slow poll, commentary not ready in time), speak about it once the next one starts
-  const lastRef = useRef<{ track: Track; progressMs: number } | null>(null);
-  useEffect(() => {
-    const last = lastRef.current;
-    lastRef.current = track ? { track, progressMs } : null;
-    if (!enabled || !last || !track || last.track.id === track.id || speakingId) return;
-
-    const endedNaturally = last.track.durationMs - last.progressMs <= NATURAL_END_MS;
-    if (endedNaturally && !spokenRef.current.has(last.track.id)) {
-      // Resume the new song afterwards instead of skipping it
-      speak(last.track.id, "resume");
-    }
-  }, [enabled, track, progressMs, speakingId, speak]);
-
-  // Must be called from a click: browsers only allow audio that started from a user gesture
+  // Must be called from a click: turning commentaries on also lets the browser play sound
   const toggle = useCallback(() => {
     if (enabled) {
-      stopSpeaking();
+      voice.stop();
       setEnabled(false);
-      return;
+    } else {
+      voice.unlock();
+      setEnabled(true);
     }
-    audioRef.current ??= new Audio();
-    audioRef.current.src = SILENCE;
-    audioRef.current.play().catch(() => {});
-    setEnabled(true);
-  }, [enabled, stopSpeaking]);
+  }, [enabled, voice]);
 
+  const prepared = commentaries.prepared;
   return {
     track,
     progressMs,
     isPlaying,
-    loggedOut,
+    loggedOut: player.loggedOut,
     enabled,
     toggle,
     current: track ? prepared[track.id] : undefined,
-    speaking: speakingId ? { trackId: speakingId, elapsed, ...prepared[speakingId] } : null,
-    stopSpeaking,
+    speaking: speakingId ? { trackId: speakingId, elapsed: voice.elapsed, ...prepared[speakingId] } : null,
+    // Skip the commentary being spoken; the music is put back as it was
+    stopSpeaking: voice.stop,
     controls: {
       play: () => spotify.play(),
       pause: () => spotify.pause(),

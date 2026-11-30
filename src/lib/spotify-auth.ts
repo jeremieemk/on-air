@@ -94,6 +94,9 @@ export async function getAccessToken(): Promise<string | null> {
   }
 }
 
+// The stored token without refreshing it, for requests that must go out synchronously (page closing)
+export const getStoredAccessToken = () => localStorage.getItem(KEYS.access);
+
 export function logout() {
   Object.values(KEYS).forEach((key) => localStorage.removeItem(key));
 }
