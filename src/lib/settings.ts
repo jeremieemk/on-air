@@ -13,11 +13,11 @@ export type Language = keyof typeof LANGUAGES;
 
 // ElevenLabs voices that suit a radio host; every one speaks all the languages above
 export const VOICES = {
-  JBFqnCBsd6RMkjVDRZzb: { name: "George", description: "Warm British storyteller" },
-  nPczCjzI2devNBz1zQrb: { name: "Brian", description: "Deep and resonant" },
-  CwhRBWXzGAHq8TQ4Fs17: { name: "Roger", description: "Laid-back and casual" },
-  pFZP5JQG7iQjIQuC4Bku: { name: "Lily", description: "Velvety British" },
-  EXAVITQu4vr4xnSDxMaL: { name: "Sarah", description: "Warm and confident" },
+  JBFqnCBsd6RMkjVDRZzb: { name: "George" },
+  nPczCjzI2devNBz1zQrb: { name: "Brian" },
+  CwhRBWXzGAHq8TQ4Fs17: { name: "Roger" },
+  pFZP5JQG7iQjIQuC4Bku: { name: "Lily" },
+  EXAVITQu4vr4xnSDxMaL: { name: "Sarah" },
 } as const;
 
 export type VoiceId = keyof typeof VOICES;

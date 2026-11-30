@@ -56,7 +56,7 @@ export function ProgressBar({
       >
         <div className="h-1 overflow-hidden rounded-full bg-white/10 transition-colors duration-300 group-hover:bg-white/20 group-focus-visible:ring-1 group-focus-visible:ring-white">
           <div
-            className={`h-full rounded-full bg-sun ease-linear ${waiting ? "" : "transition-[width] duration-1000"}`}
+            className={`h-full rounded-full bg-white ease-linear ${waiting ? "" : "transition-[width] duration-1000"}`}
             style={{ width: `${Math.min(100, (shownMs / durationMs) * 100)}%` }}
           />
         </div>
@@ -68,3 +68,4 @@ export function ProgressBar({
     </div>
   );
 }
+

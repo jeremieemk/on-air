@@ -43,7 +43,7 @@ function Option({
     <button
       onClick={onSelect}
       aria-pressed={selected}
-      className={`text-left transition duration-300 ease-spring ${
+      className={`text-left transition duration-300 ease-smooth ${
         selected ? "bg-sun text-black" : "bg-white/5 hover:bg-white/10"
       } ${className}`}
     >
@@ -103,68 +103,67 @@ export function SettingsMenu() {
         aria-modal
         aria-label="Settings"
         inert={!open}
-        className={`fixed inset-y-2 right-2 z-40 flex w-[min(calc(100%-1rem),26rem)] flex-col overflow-y-auto rounded-[1.75rem] bg-surface p-6 ring-1 ring-white/10 shadow-2xl transition-transform duration-700 ease-spring md:inset-y-3 md:right-3 md:p-8 ${
+        className={`fixed inset-y-2 right-2 z-40 flex w-[min(calc(100%-1rem),26rem)] flex-col overflow-y-auto rounded-[1.75rem] bg-surface p-6 ring-1 ring-white/10 shadow-2xl transition-transform duration-500 ease-smooth md:inset-y-3 md:right-3 md:p-8 ${
           open ? "translate-x-0" : "translate-x-[calc(100%+1rem)]"
         }`}
       >
-        <div className="mb-6 flex justify-end">
-          <button
-            onClick={close}
-            aria-label="Close the settings"
-            className="text-white transition duration-300 ease-spring hover:scale-110"
-          >
-            <CloseIcon className="size-9 md:size-10" />
-          </button>
+        <button
+          onClick={close}
+          aria-label="Close the settings"
+          className="absolute top-4 right-4 text-white transition duration-300 ease-spring hover:scale-110 md:top-5 md:right-5"
+        >
+          <CloseIcon className="size-9 md:size-10" />
+        </button>
+
+        {/* Centred in the panel's height; auto margins (not justify-center) so a short screen still scrolls to the top */}
+        <div className="my-auto py-10">
+          <section className="mb-10">
+            <Heading>Commentary language</Heading>
+            <div className="flex flex-wrap gap-2">
+              {(Object.entries(LANGUAGES) as [Language, string][]).map(([code, name]) => (
+                <Option
+                  key={code}
+                  selected={code === language}
+                  onSelect={() => updateSettings({ language: code })}
+                  className="rounded-full px-4 py-2"
+                >
+                  {name}
+                </Option>
+              ))}
+            </div>
+          </section>
+
+          <section>
+            <Heading>Voice</Heading>
+            <div className="space-y-2">
+              {(Object.entries(VOICES) as [VoiceId, (typeof VOICES)[VoiceId]][]).map(([id, { name }]) => {
+                const playing = preview?.voice === id;
+                const selected = id === voice;
+                return (
+                  <div key={id} className="relative">
+                    <Option
+                      selected={selected}
+                      onSelect={() => updateSettings({ voice: id })}
+                      className="block w-full rounded-2xl py-3 pr-4 pl-16"
+                    >
+                      <span className="block text-lg">{name}</span>
+                    </Option>
+                    {/* Hear the voice without choosing it */}
+                    <button
+                      onClick={() => togglePreview(id, language)}
+                      aria-label={playing ? `Stop the ${name} preview` : `Hear ${name}`}
+                      className={`absolute top-1/2 left-3 -translate-y-1/2 transition duration-300 ease-spring hover:scale-110 ${
+                        selected ? "text-black" : "text-white"
+                      } ${playing && preview.loading ? "animate-pulse" : ""}`}
+                    >
+                      {playing ? <PauseIcon className="size-10" /> : <PlayIcon className="size-10" />}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
         </div>
-
-        <section className="mb-10">
-          <Heading>Commentary language</Heading>
-          <div className="flex flex-wrap gap-2">
-            {(Object.entries(LANGUAGES) as [Language, string][]).map(([code, name]) => (
-              <Option
-                key={code}
-                selected={code === language}
-                onSelect={() => updateSettings({ language: code })}
-                className="rounded-full px-4 py-2"
-              >
-                {name}
-              </Option>
-            ))}
-          </div>
-        </section>
-
-        <section>
-          <Heading>Voice</Heading>
-          <div className="space-y-2">
-            {(Object.entries(VOICES) as [VoiceId, (typeof VOICES)[VoiceId]][]).map(([id, { name, description }]) => {
-              const playing = preview?.voice === id;
-              const selected = id === voice;
-              return (
-                <div key={id} className="relative">
-                  <Option
-                    selected={selected}
-                    onSelect={() => updateSettings({ voice: id })}
-                    className="block w-full rounded-2xl py-3 pr-4 pl-16"
-                  >
-                    <span className="block text-lg">{name}</span>
-                    <span className="block text-sm opacity-60">{description}</span>
-                  </Option>
-                  {/* Hear the voice without choosing it */}
-                  <button
-                    onClick={() => togglePreview(id, language)}
-                    aria-label={playing ? `Stop the ${name} preview` : `Hear ${name}`}
-                    className={`absolute top-1/2 left-3 -translate-y-1/2 transition duration-300 ease-spring hover:scale-110 ${
-                      selected ? "text-black" : "text-white"
-                    } ${playing && preview.loading ? "animate-pulse" : ""}`}
-                  >
-                    {playing ? <PauseIcon className="size-10" /> : <PlayIcon className="size-10" />}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-          <p className="mt-4 text-sm text-white/50">Press play to hear a voice in the language you picked.</p>
-        </section>
       </aside>
     </>
   );

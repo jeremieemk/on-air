@@ -3,9 +3,9 @@
 import { useLayoutEffect, useRef } from "react";
 import type { TrackFacts } from "@/lib/liner-notes";
 
-const PADDING = 7; // cqw
+const PADDING = 8; // cqw
 // Text size range, in cqw: everything on the card is sized from it, the year included
-const MAX_FONT = 4.6;
+const MAX_FONT = 3.8;
 const MIN_FONT = 2.4;
 // Long credit lists are cut, so the card stays readable
 const MAX_NAMES = { writers: 4, producers: 3, musicians: 6 };

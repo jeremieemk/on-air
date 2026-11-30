@@ -26,7 +26,7 @@ function Captions({ words, elapsed }: { words: Word[]; elapsed: number }) {
       {words.map((word, i) => (
         <span
           key={i}
-          className={`inline-block transition duration-500 ease-spring ${
+          className={`inline-block transition duration-400 ease-smooth ${
             word.start <= elapsed ? "translate-y-0 opacity-100" : "translate-y-[0.3em] opacity-0"
           }`}
         >
@@ -68,7 +68,7 @@ export function CoverStage({
     // Clicking anywhere on the square flips it too; the button is there to show it can be flipped
     <div onClick={flip} className="@container relative aspect-square w-full cursor-pointer perspective-distant">
       <div
-        className={`absolute inset-0 transition-transform duration-1000 ease-spring transform-3d ${
+        className={`absolute inset-0 transition-transform duration-600 ease-smooth transform-3d ${
           flipped ? "rotate-y-180" : ""
         }`}
       >
@@ -88,7 +88,7 @@ export function CoverStage({
             <img
               src={track.artUrl}
               alt=""
-              className={`absolute inset-0 size-full origin-bottom-right object-cover transition-all duration-1000 ease-spring ${
+              className={`absolute inset-0 size-full origin-bottom-right object-cover transition-all duration-700 ease-smooth ${
                 speaking ? "-translate-x-[4cqw] -translate-y-[4cqw] scale-[0.22] rounded-[12cqw]" : ""
               }`}
             />

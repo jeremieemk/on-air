@@ -23,6 +23,15 @@ const PAUSE_WINDOW_MS = 2500;
 // A voice sounds louder than mastered music at the same level, so play it a bit below Spotify's volume
 const VOICE_LEVEL = 0.8;
 
+// Playback controls never change, so the same object is passed around
+const CONTROLS = {
+  play: () => spotify.play(),
+  pause: () => spotify.pause(),
+  next: () => spotify.next(),
+  previous: () => spotify.previous(),
+  seek: (ms: number) => spotify.seek(ms).catch(console.error),
+};
+
 // How the DJ speaks: over the end of the song (music ducked), or with the music paused before the next song
 type Mode = "over" | "pause";
 
@@ -108,12 +117,6 @@ export function useRadio(settings: Settings) {
     speaking: speakingId ? { trackId: speakingId, elapsed: voice.elapsed, ...commentaries.get(speakingId) } : null,
     // Skip the commentary being spoken; the music is put back as it was
     stopSpeaking: voice.stop,
-    controls: {
-      play: () => spotify.play(),
-      pause: () => spotify.pause(),
-      next: () => spotify.next(),
-      previous: () => spotify.previous(),
-      seek: (ms: number) => spotify.seek(ms).catch(console.error),
-    },
+    controls: CONTROLS,
   };
 }
