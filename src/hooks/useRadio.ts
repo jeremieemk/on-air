@@ -11,15 +11,18 @@ const POLL_MS = 1000;
 const END_WINDOW_MS = 2500;
 // If the song changes this close to its end, it finished on its own (we missed the window), rather than being skipped
 const NATURAL_END_MS = 8000;
-// Record the voice only when the song has this much left, so skipped songs cost no ElevenLabs credits.
-// Recording takes about 8 seconds, so this leaves plenty of margin.
-const VOICE_AHEAD_MS = 45_000;
+// Prepare the commentary (research, then voice) only when the song has this much left, so skipped songs
+// cost nothing. Research takes about 5 seconds and the voice about 8, so this leaves plenty of margin.
+const PREPARE_AHEAD_MS = 60_000;
+// A failed commentary is retried, so that "on" always means a commentary at the end of the song
+const RETRY_DELAY_MS = 5000;
+const MAX_ATTEMPTS = 3;
 const MAX_CACHED = 20;
 // A voice sounds louder than mastered music at the same level, so play it a bit below Spotify's volume
 const VOICE_LEVEL = 0.8;
 
-// writing: researching the song; written: script ready, voice not recorded yet; voicing: recording the voice
-export type CommentaryStatus = "writing" | "written" | "voicing" | "ready" | "error";
+// writing: researching the song and writing the script; voicing: recording the voice
+export type CommentaryStatus = "writing" | "voicing" | "ready" | "error";
 
 export type Prepared = {
   status: CommentaryStatus;
@@ -52,10 +55,10 @@ export function useRadio() {
   const [progressMs, setProgressMs] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [loggedOut, setLoggedOut] = useState(false);
-  const [onAir, setOnAir] = useState(false);
+  // Commentaries are off until the listener turns them on (the click also lets the browser play sound)
+  const [enabled, setEnabled] = useState(false);
   const [prepared, setPrepared] = useState<Record<string, Prepared>>({});
   const [speakingId, setSpeakingId] = useState<string | null>(null);
-  const [lastSpokenId, setLastSpokenId] = useState<string | null>(null);
   // Seconds into the commentary being spoken, to show the words as they are said
   const [elapsed, setElapsed] = useState(0);
 
@@ -63,6 +66,8 @@ export function useRadio() {
   const finishRef = useRef<(() => void) | null>(null);
   // Songs whose commentary is being prepared right now
   const requestedRef = useRef(new Set<string>());
+  // Failed attempts per song, and when the last one failed
+  const failuresRef = useRef(new Map<string, { count: number; at: number }>());
   const spokenRef = useRef(new Set<string>());
   const preparedRef = useRef(prepared);
   useEffect(() => {
@@ -102,16 +107,19 @@ export function useRadio() {
     setPrepared((all) => keepRecent({ ...all, [id]: p }));
   }, []);
 
-  // 2. As soon as a song starts, research it and write the script (cheap)
-  useEffect(() => {
-    if (!onAir || !track || requestedRef.current.has(track.id)) return;
-    // Already prepared (failed ones are retried when the song comes back)
-    const existing = preparedRef.current[track.id];
-    if (existing && existing.status !== "error") return;
-    requestedRef.current.add(track.id);
-    const { id, title, artist, album } = track;
+  // 2. Prepare a song's commentary: research and write the script, then record the voice
+  const prepare = useCallback(
+    async (song: Track) => {
+      const { id, title, artist, album } = song;
+      // Already prepared or in progress
+      const existing = preparedRef.current[id];
+      if (requestedRef.current.has(id) || (existing && existing.status !== "error")) return;
+      // After a failure, wait a little before retrying, and give up after a few attempts
+      const failures = failuresRef.current.get(id);
+      if (failures && (failures.count >= MAX_ATTEMPTS || Date.now() - failures.at < RETRY_DELAY_MS)) return;
+      requestedRef.current.add(id);
 
-    (async () => {
+      let commentary: Commentary | undefined;
       try {
         update(id, { status: "writing" });
         const res = await fetch("/api/commentary", {
@@ -120,29 +128,13 @@ export function useRadio() {
           body: JSON.stringify({ id, title, artist, album }),
         });
         if (!res.ok) throw new Error((await res.json()).error);
-        const commentary: Commentary = await res.json();
-        update(id, { status: "written", commentary });
-      } catch (error) {
-        console.error("Commentary failed:", error);
-        update(id, { status: "error" });
-      } finally {
-        requestedRef.current.delete(id);
-      }
-    })();
-  }, [onAir, track, update]);
+        commentary = await res.json();
 
-  // 3. Record the voice (ElevenLabs credits), only once we know it will be heard
-  const recordVoice = useCallback(
-    async (id: string) => {
-      const prepared = preparedRef.current[id];
-      if (prepared?.status !== "written" || !prepared.commentary) return;
-      const { commentary } = prepared;
-      update(id, { status: "voicing", commentary });
-      try {
+        update(id, { status: "voicing", commentary });
         const voice = await fetch("/api/voice", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: commentary.script }),
+          body: JSON.stringify({ text: commentary!.script }),
         });
         if (!voice.ok) throw new Error((await voice.json()).error);
         const { audioBase64, words }: Voice = await voice.json();
@@ -150,20 +142,22 @@ export function useRadio() {
         const audioUrl = URL.createObjectURL(new Blob([bytes], { type: "audio/mpeg" }));
         update(id, { status: "ready", commentary, audioUrl, words });
       } catch (error) {
-        console.error("Voice failed:", error);
+        console.error("Commentary failed:", error);
+        failuresRef.current.set(id, { count: (failures?.count ?? 0) + 1, at: Date.now() });
         update(id, { status: "error", commentary });
+      } finally {
+        requestedRef.current.delete(id);
       }
     },
     [update]
   );
 
-  // Near the end of the song, record the voice so it's ready when the song finishes
+  // Start preparing a minute before the end of the song, so it's ready when the song finishes
   useEffect(() => {
-    if (!onAir || !track) return;
-    if (track.durationMs - progressMs <= VOICE_AHEAD_MS) recordVoice(track.id);
-  }, [onAir, track, progressMs, recordVoice]);
+    if (enabled && track && track.durationMs - progressMs <= PREPARE_AHEAD_MS) prepare(track);
+  }, [enabled, track, progressMs, prepare]);
 
-  // 4. Speak: pause Spotify, play the commentary, then move on
+  // 3. Speak: pause Spotify, play the commentary, then move on
   const speak = useCallback(async (trackId: string, after: After) => {
     const audioUrl = preparedRef.current[trackId]?.audioUrl;
     const audio = audioRef.current;
@@ -172,7 +166,6 @@ export function useRadio() {
 
     spokenRef.current.add(trackId);
     setSpeakingId(trackId);
-    setLastSpokenId(trackId);
     setElapsed(0);
     await spotify.pause().catch(console.error);
 
@@ -209,52 +202,49 @@ export function useRadio() {
 
   // Trigger at the end of the song
   useEffect(() => {
-    if (!onAir || !track || !isPlaying || speakingId) return;
+    if (!enabled || !track || !isPlaying || speakingId) return;
     const nearEnd = track.durationMs - progressMs <= END_WINDOW_MS;
     if (nearEnd && preparedRef.current[track.id]?.status === "ready" && !spokenRef.current.has(track.id)) {
       speak(track.id, "next");
     }
-  }, [onAir, track, progressMs, isPlaying, speakingId, speak]);
+  }, [enabled, track, progressMs, isPlaying, speakingId, speak]);
 
   // If a song ended before we caught it (slow poll, commentary not ready in time), speak about it once the next one starts
   const lastRef = useRef<{ track: Track; progressMs: number } | null>(null);
   useEffect(() => {
     const last = lastRef.current;
     lastRef.current = track ? { track, progressMs } : null;
-    if (!onAir || !last || !track || last.track.id === track.id || speakingId) return;
+    if (!enabled || !last || !track || last.track.id === track.id || speakingId) return;
 
     const endedNaturally = last.track.durationMs - last.progressMs <= NATURAL_END_MS;
     if (endedNaturally && !spokenRef.current.has(last.track.id)) {
       // Resume the new song afterwards instead of skipping it
       speak(last.track.id, "resume");
     }
-  }, [onAir, track, progressMs, speakingId, speak]);
+  }, [enabled, track, progressMs, speakingId, speak]);
 
   // Must be called from a click: browsers only allow audio that started from a user gesture
-  const goOnAir = useCallback(() => {
+  const toggle = useCallback(() => {
+    if (enabled) {
+      stopSpeaking();
+      setEnabled(false);
+      return;
+    }
     audioRef.current ??= new Audio();
     audioRef.current.src = SILENCE;
     audioRef.current.play().catch(() => {});
-    setOnAir(true);
-  }, []);
+    setEnabled(true);
+  }, [enabled, stopSpeaking]);
 
   return {
     track,
     progressMs,
     isPlaying,
     loggedOut,
-    onAir,
-    goOnAir,
+    enabled,
+    toggle,
     current: track ? prepared[track.id] : undefined,
     speaking: speakingId ? { trackId: speakingId, elapsed, ...prepared[speakingId] } : null,
-    // The last commentary heard, for reading it again
-    lastSpoken: lastSpokenId ? { trackId: lastSpokenId, ...prepared[lastSpokenId] } : null,
-    // Hear the current song's commentary now, then carry on with the song
-    speakNow: async () => {
-      if (!track) return;
-      await recordVoice(track.id);
-      speak(track.id, "resume");
-    },
     stopSpeaking,
     controls: {
       play: () => spotify.play(),

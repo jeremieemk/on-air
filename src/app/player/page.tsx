@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { useRadio, type Prepared } from "@/hooks/useRadio";
+import { useRadio } from "@/hooks/useRadio";
 import { NextIcon, PauseIcon, PlayIcon, PreviousIcon } from "@/components/ControlIcons";
 import { CoverStage } from "@/components/CoverStage";
 import { MicIcon } from "@/components/MicIcon";
@@ -13,45 +13,33 @@ const formatTime = (ms: number) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
 
-type VoiceStatus = Prepared["status"] | "speaking" | "offAir";
+type MicState = "off" | "preparing" | "on" | "speaking";
 
 // Shown as a tooltip and read by screen readers; the button itself has no text
-const VOICE_LABEL: Record<VoiceStatus, string> = {
-  writing: "Researching the song…",
-  written: "Hear the commentary now",
-  voicing: "Recording the commentary…",
-  ready: "Hear the commentary now",
-  error: "Couldn't prepare a commentary for this song",
-  speaking: "Skip the commentary",
-  offAir: "Go on air",
+const MIC_LABEL: Record<MicState, string> = {
+  off: "Turn on commentaries",
+  preparing: "Preparing the commentary for the end of this song · click to turn off",
+  on: "Commentary at the end of this song · click to turn off",
+  speaking: "Skip this commentary",
 };
 
-// The DJ's mic. White when off air (click to go on air), grey and pulsing while the commentary is being prepared,
-// white when ready, red and pulsing while speaking
-function VoiceButton({
-  status,
-  onClick,
-}: {
-  status: VoiceStatus;
-  onClick: () => void;
-}) {
-  const preparing = status === "writing" || status === "voicing";
+// The DJ's mic. Grey: commentaries are off. White: a commentary will play at the end of the song
+// (pulsing while it's being prepared). Red: the DJ is speaking.
+function VoiceButton({ state, onClick }: { state: MicState; onClick: () => void }) {
   const style = {
-    offAir: "text-white hover:opacity-70",
-    writing: "text-neutral-500 animate-pulse",
-    written: "text-white hover:opacity-70",
-    voicing: "text-neutral-500 animate-pulse",
-    ready: "text-white hover:opacity-70",
-    error: "text-neutral-700",
+    off: "text-neutral-600 hover:text-neutral-400",
+    preparing: "text-white animate-pulse hover:opacity-70",
+    on: "text-white hover:opacity-70",
     speaking: "text-red-400 animate-pulse hover:opacity-70",
-  }[status];
+  }[state];
+  const label = MIC_LABEL[state];
 
   return (
     <div className="group relative">
       <button
         onClick={onClick}
-        disabled={preparing || status === "error"}
-        aria-label={VOICE_LABEL[status]}
+        aria-label={label}
+        aria-pressed={state !== "off"}
         className={`transition ${style}`}
       >
         <MicIcon className="size-12 md:size-14" />
@@ -61,7 +49,7 @@ function VoiceButton({
         aria-hidden
         className="pointer-events-none absolute right-0 bottom-full mb-2 whitespace-nowrap rounded bg-neutral-800 px-2 py-1 text-xs text-white opacity-0 transition-opacity delay-100 duration-150 group-hover:opacity-100"
       >
-        {VOICE_LABEL[status]}
+        {label}
       </span>
     </div>
   );
@@ -70,8 +58,8 @@ function VoiceButton({
 export default function Player() {
   const router = useRouter();
   const radio = useRadio();
-  const { track, progressMs, isPlaying, onAir, current, speaking, lastSpoken } = radio;
-  const [showTranscript, setShowTranscript] = useState(false);
+  const { track, progressMs, isPlaying, enabled, current, speaking } = radio;
+  const preparing = current?.status === "writing" || current?.status === "voicing";
 
   useEffect(() => {
     if (radio.loggedOut) {
@@ -135,43 +123,14 @@ export default function Player() {
             </div>
             <div className="justify-self-end">
               <VoiceButton
-                status={!onAir ? "offAir" : speaking ? "speaking" : (current?.status ?? "writing")}
-                onClick={!onAir ? radio.goOnAir : speaking ? radio.stopSpeaking : radio.speakNow}
+                state={speaking ? "speaking" : !enabled ? "off" : preparing ? "preparing" : "on"}
+                onClick={speaking ? radio.stopSpeaking : radio.toggle}
               />
             </div>
           </div>
         </section>
       )}
 
-      {onAir && (
-        <section className="space-y-4">
-          {!speaking && lastSpoken?.commentary && (
-            <div className="space-y-3 text-sm">
-              <button
-                onClick={() => setShowTranscript((open) => !open)}
-                className="text-neutral-400 underline"
-              >
-                {showTranscript ? "Hide" : "Show"} what the DJ said
-                {lastSpoken.trackId !== track?.id ? " about the last song" : ""}
-              </button>
-              {showTranscript && (
-                <>
-                  <p className="leading-relaxed text-neutral-300">{lastSpoken.commentary.script}</p>
-                  <ul className="space-y-1 text-xs text-neutral-500">
-                    {lastSpoken.commentary.sources.map((s) => (
-                      <li key={s.url}>
-                        <a href={s.url} target="_blank" rel="noreferrer" className="hover:underline">
-                          {s.title}
-                        </a>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              )}
-            </div>
-          )}
-        </section>
-      )}
     </main>
   );
 }
