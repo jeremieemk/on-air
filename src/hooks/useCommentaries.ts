@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useRef, useState } from "react";
-import type { Commentary } from "@/lib/commentary";
+import type { Commentary } from "@/lib/liner-notes";
 import type { Track } from "@/lib/track";
 import type { Voice, Word } from "@/lib/voice";
 

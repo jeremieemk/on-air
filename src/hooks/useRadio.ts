@@ -8,8 +8,9 @@ import { usePlayerState } from "./usePlayerState";
 import { useVoicePlayer } from "./useVoicePlayer";
 
 // Prepare the commentary (research, then voice) only when the song has this much left, so skipped
-// songs cost nothing. It takes about 15 seconds and must be ready before the DJ starts talking over the end.
-const PREPARE_AHEAD_MS = 90_000;
+// songs cost nothing. Research and voice take about 30 seconds, and must be done before the DJ
+// starts talking over the end.
+const PREPARE_AHEAD_MS = 120_000;
 // Talk-over: the commentary ends this long before the song does, so the music comes back up
 // and the next song starts clean
 const END_MARGIN_MS = 3500;

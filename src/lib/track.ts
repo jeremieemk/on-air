@@ -3,6 +3,8 @@ export type Track = {
   title: string;
   artist: string;
   album: string;
+  // The album's release year, from Spotify (a reissue's year for remasters)
+  year: string | null;
   artUrl: string | null;
   durationMs: number;
 };

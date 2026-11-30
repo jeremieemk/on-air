@@ -29,7 +29,7 @@ type SpotifyItem = {
   name: string;
   duration_ms: number;
   artists: { name: string }[];
-  album: { name: string; images: { url: string }[] };
+  album: { name: string; release_date?: string; images: { url: string }[] };
 };
 
 export async function getPlayerState(): Promise<PlayerState> {
@@ -54,6 +54,7 @@ export async function getPlayerState(): Promise<PlayerState> {
       title: item.name,
       artist: item.artists[0].name,
       album: item.album.name,
+      year: item.album.release_date?.slice(0, 4) ?? null,
       artUrl: item.album.images[0]?.url ?? null,
       durationMs: item.duration_ms,
     },

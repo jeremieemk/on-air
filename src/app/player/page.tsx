@@ -85,7 +85,7 @@ export default function Player() {
     >
       {track && (
         <section className="space-y-4">
-          <CoverStage artUrl={track.artUrl} speaking={speaking} />
+          <CoverStage track={track} speaking={speaking} />
           <div>
             <h1 className="text-2xl font-semibold md:text-3xl">{track.title}</h1>
             <p className="text-neutral-400 md:text-lg">
