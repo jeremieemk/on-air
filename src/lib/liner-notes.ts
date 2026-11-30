@@ -1,14 +1,11 @@
-// One Claude call per song: it researches the song on the web, then writes the DJ's commentary
+// One Perplexity call per song: it researches the song on the web, then writes the DJ's commentary
 // and the facts shown on the back of the cover, so both come from the same sources.
 
-import Anthropic from "@anthropic-ai/sdk";
 import { cacheLife } from "next/cache";
 import { LANGUAGES, type Language } from "./settings";
 import type { SongKey } from "./track";
 
-const MODEL = "claude-sonnet-5-5";
-// Each search adds a few seconds; a few are enough for one song
-const MAX_SEARCHES = 4;
+const MODEL = "sonar";
 
 export type TrackFacts = {
   year: string | null;
@@ -42,9 +39,9 @@ Give two things.
 - The listener has just heard the song, so don't describe how it sounds: no adjectives about the music, its mood or its groove. Add context they couldn't get from listening.
 - If you can't find anything reliable about this song, talk about the artist instead, and keep it short.
 - No filler like "stay tuned" or "coming up next", no questions to the listener.
-- Plain spoken text only: no markdown, no lists, no citation markers, no stage directions. Write numbers and years the way they are said aloud.
+- Plain spoken text only: no markdown, no lists, no citation markers like [1], no stage directions. Write numbers and years the way they are said aloud.
 
-2. facts: the song's credits, for a liner-notes card, always in English. Only what your sources confirm for this recording; use null or an empty list for anything you didn't find, never a guess.
+2. facts: the song's credits, for a liner-notes card, always in English. Only what your sources confirm for this recording; use an empty string or an empty list for anything you didn't find, never a guess.
 - year: the year this recording was first released (not a reissue or remaster).
 - label: the label of that first release.
 - origin: the city and country where the artist was born, or where the band formed.
@@ -52,7 +49,6 @@ Give two things.
 - producers: the producers of this recording.
 - musicians: who played on this recording, as "Name (instrument)", at most 6, the main ones first.`;
 
-const nullableString = { anyOf: [{ type: "string" }, { type: "null" }] };
 const names = { type: "array", items: { type: "string" } };
 const SCHEMA = {
   type: "object",
@@ -61,67 +57,75 @@ const SCHEMA = {
     facts: {
       type: "object",
       properties: {
-        year: nullableString,
-        label: nullableString,
-        origin: nullableString,
+        year: { type: "string" },
+        label: { type: "string" },
+        origin: { type: "string" },
         writers: names,
         producers: names,
         musicians: names,
       },
       required: ["year", "label", "origin", "writers", "producers", "musicians"],
-      additionalProperties: false,
     },
   },
   required: ["script", "facts"],
-  additionalProperties: false,
 };
 
-const client = new Anthropic();
+// The facts as Perplexity returns them: empty strings mean "not found"
+type RawFacts = Record<"year" | "label" | "origin", string> & Record<"writers" | "producers" | "musicians", string[]>;
+
+// Empty strings mean "not found"
+const orNull = (value: string) => value.trim() || null;
 
 // Cached per track and language, so a song heard twice costs nothing the second time
 export async function getLinerNotes(track: SongKey, language: Language): Promise<LinerNotes> {
   "use cache";
   cacheLife("weeks");
 
-  const messages: Anthropic.MessageParam[] = [{ role: "user", content: buildPrompt(track, language) }];
-  const sources = new Map<string, string>();
-
-  // A long research turn can pause midway; sending it back lets Claude carry on where it stopped
-  for (let turn = 0; turn < 3; turn++) {
-    const response = await client.messages.create(
-      {
-        model: MODEL,
-        max_tokens: 4000,
-        system: SYSTEM_PROMPT,
-        messages,
-        tools: [{ type: "web_search_20260318", name: "web_search", max_uses: MAX_SEARCHES }],
-        output_config: { format: { type: "json_schema", schema: SCHEMA } },
-      },
-      { timeout: 90_000 }
-    );
-
-    for (const block of response.content) {
-      if (block.type === "web_search_tool_result" && Array.isArray(block.content)) {
-        for (const result of block.content) sources.set(result.url, result.title);
-      }
-    }
-
-    if (response.stop_reason === "pause_turn") {
-      messages.push({ role: "assistant", content: response.content });
-      continue;
-    }
-
-    const text = response.content.findLast((block) => block.type === "text")?.text;
-    if (!text) throw new Error(`Claude returned no liner notes (${response.stop_reason})`);
-    const notes: { script: string; facts: TrackFacts } = JSON.parse(text);
-    const script = notes.script.replace(/\s+/g, " ").trim();
-    if (!script) throw new Error("Claude returned an empty commentary");
-
-    return {
-      script,
-      facts: notes.facts,
-      sources: [...sources].slice(0, 5).map(([url, title]) => ({ title, url })),
-    };
+  const response = await fetch("https://api.perplexity.ai/chat/completions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${process.env.PERPLEXITY_API_KEY}`,
+    },
+    body: JSON.stringify({
+      model: MODEL,
+      messages: [
+        { role: "system", content: SYSTEM_PROMPT },
+        { role: "user", content: buildPrompt(track, language) },
+      ],
+      response_format: { type: "json_schema", json_schema: { schema: SCHEMA } },
+      temperature: 0.4,
+    }),
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (!response.ok) {
+    throw new Error(`Perplexity error ${response.status}: ${await response.text()}`);
   }
-  throw new Error("Claude didn't finish researching the song");
+
+  const data = await response.json();
+  const notes: { script?: string; facts?: Partial<RawFacts> } = JSON.parse(
+    data.choices?.[0]?.message?.content ?? "{}"
+  );
+  const script = (notes.script ?? "")
+    .replace(/\[\d+\]/g, "")
+    .replace(/[*_#]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!script) throw new Error("Perplexity returned an empty commentary");
+
+  const facts = notes.facts ?? {};
+  return {
+    script,
+    facts: {
+      year: orNull(facts.year ?? ""),
+      label: orNull(facts.label ?? ""),
+      origin: orNull(facts.origin ?? ""),
+      writers: facts.writers ?? [],
+      producers: facts.producers ?? [],
+      musicians: facts.musicians ?? [],
+    },
+    sources: (data.search_results ?? [])
+      .slice(0, 5)
+      .map((s: { title: string; url: string }) => ({ title: s.title, url: s.url })),
+  };
 }

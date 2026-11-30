@@ -71,3 +71,10 @@ export const SettingsIcon = ({ className }: IconProps) => (
     <circle cx="12" cy="12" r="1.6" fill="white" stroke="white" />
   </Disc>
 );
+
+// A cross: closes a panel
+export const CloseIcon = ({ className }: IconProps) => (
+  <Disc className={className}>
+    <path d="M8.8 8.8 L15.2 15.2 M15.2 8.8 L8.8 15.2" fill="none" strokeWidth="1.8" />
+  </Disc>
+);

@@ -54,14 +54,14 @@ export function ProgressBar({
         // A taller invisible area around the thin bar makes it easy to hit
         className="group cursor-pointer py-2 outline-none"
       >
-        <div className="h-1 overflow-hidden rounded bg-neutral-800 transition-colors duration-300 group-hover:bg-neutral-700 group-focus-visible:ring-1 group-focus-visible:ring-white">
+        <div className="h-1 overflow-hidden rounded-full bg-white/10 transition-colors duration-300 group-hover:bg-white/20 group-focus-visible:ring-1 group-focus-visible:ring-white">
           <div
-            className={`h-full bg-white ease-linear ${waiting ? "" : "transition-[width] duration-1000"}`}
+            className={`h-full rounded-full bg-sun ease-linear ${waiting ? "" : "transition-[width] duration-1000"}`}
             style={{ width: `${Math.min(100, (shownMs / durationMs) * 100)}%` }}
           />
         </div>
       </div>
-      <div className="flex justify-between text-xs text-neutral-500 tabular-nums">
+      <div className="flex justify-between text-xs font-bold text-neutral-500 tabular-nums">
         <span>{formatTime(shownMs)}</span>
         <span>{formatTime(durationMs)}</span>
       </div>

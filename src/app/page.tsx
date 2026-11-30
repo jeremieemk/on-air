@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Frame } from "@/components/Frame";
 import { getAccessToken, startLogin } from "@/lib/spotify-auth";
 
 export default function Home() {
@@ -19,23 +20,25 @@ export default function Home() {
   }, [router]);
 
   return (
-    <main className="flex flex-1 flex-col items-center justify-center gap-8 p-6 text-center">
-      <div className="space-y-3">
-        <h1 className="text-4xl font-semibold tracking-tight">Liner Notes</h1>
-        <p className="max-w-sm text-neutral-400">
-          A radio host for your Spotify. When a song ends, a voice tells you the story behind it.
-        </p>
-      </div>
-      <button
-        onClick={() => {
-          setIsLoading(true);
-          startLogin().catch(() => setIsLoading(false));
-        }}
-        disabled={isLoading}
-        className="rounded-full bg-[#1ed760] px-6 py-3 font-medium text-black transition hover:brightness-110 disabled:opacity-60"
-      >
-        {isLoading ? "Opening Spotify…" : "Connect Spotify"}
-      </button>
-    </main>
+    <Frame>
+      <main className="flex flex-1 flex-col items-center justify-center gap-10 p-6 text-center">
+        <div className="space-y-5">
+          <h1 className="font-display text-[clamp(4rem,16vw,11rem)] leading-[0.85] uppercase">Liner Notes</h1>
+          <p className="mx-auto max-w-md text-lg text-neutral-300 md:text-2xl">
+            A radio host for your Spotify. When a song ends, a voice tells you the story behind it.
+          </p>
+        </div>
+        <button
+          onClick={() => {
+            setIsLoading(true);
+            startLogin().catch(() => setIsLoading(false));
+          }}
+          disabled={isLoading}
+          className="rounded-full bg-white px-7 py-3.5 text-sm font-bold tracking-wide text-black uppercase transition duration-300 ease-spring hover:scale-105 disabled:opacity-60"
+        >
+          {isLoading ? "Opening Spotify…" : "Connect Spotify"}
+        </button>
+      </main>
+    </Frame>
   );
 }

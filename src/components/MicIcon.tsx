@@ -14,3 +14,19 @@ export function MicIcon({ className }: { className?: string }) {
     </Disc>
   );
 }
+
+// Shown instead of the mic while the DJ speaks: "on air", cut out of the disc in the headline font
+export function OnAirIcon({ className }: { className?: string }) {
+  return (
+    <Disc className={className}>
+      <g stroke="none" textAnchor="middle" style={{ fontFamily: "var(--font-anton)" }}>
+        <text x="12" y="11.6" fontSize="7.2">
+          ON
+        </text>
+        <text x="12" y="19" fontSize="7.2">
+          AIR
+        </text>
+      </g>
+    </Disc>
+  );
+}
