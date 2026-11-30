@@ -209,11 +209,6 @@ export function useRadio() {
     setOnAir(true);
   }, []);
 
-  const goOffAir = useCallback(() => {
-    stopSpeaking();
-    setOnAir(false);
-  }, [stopSpeaking]);
-
   return {
     track,
     progressMs,
@@ -221,7 +216,6 @@ export function useRadio() {
     loggedOut,
     onAir,
     goOnAir,
-    goOffAir,
     current: track ? prepared[track.id] : undefined,
     speaking: speakingId ? { trackId: speakingId, elapsed, ...prepared[speakingId] } : null,
     // The last commentary heard, for reading it again

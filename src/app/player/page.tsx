@@ -52,7 +52,7 @@ function VoiceButton({
         aria-label={VOICE_LABEL[status]}
         className={`transition ${style}`}
       >
-        <MicIcon className="size-12" />
+        <MicIcon className="size-12 md:size-14" />
       </button>
       {/* Custom tooltip: the browser's built-in one takes about a second to appear */}
       <span
@@ -68,7 +68,7 @@ function VoiceButton({
 // Live captions: words already said are shown, the rest stays hidden until the voice gets there
 function Captions({ words, elapsed }: { words: Word[]; elapsed: number }) {
   return (
-    <p className="text-lg leading-relaxed">
+    <p className="text-lg leading-relaxed md:text-xl">
       {words.map((word, i) => (
         <span
           key={i}
@@ -103,7 +103,12 @@ export default function Player() {
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-8 p-6">
+    // Centred on screen, sized from the viewport: the artwork is square, so the width is also capped
+    // by the height left after the title, progress bar and controls
+    <main
+      className="mx-auto flex w-full flex-1 flex-col justify-center gap-8 p-6"
+      style={{ maxWidth: "min(100%, calc(100svh - 19rem), 44rem)" }}
+    >
       {track && (
         <section className="space-y-4">
           {track.artUrl && (
@@ -111,8 +116,8 @@ export default function Player() {
             <img src={track.artUrl} alt="" className="aspect-square w-full rounded-lg object-cover" />
           )}
           <div>
-            <h1 className="text-2xl font-semibold">{track.title}</h1>
-            <p className="text-neutral-400">
+            <h1 className="text-2xl font-semibold md:text-3xl">{track.title}</h1>
+            <p className="text-neutral-400 md:text-lg">
               {track.artist} · {track.album}
             </p>
           </div>
@@ -132,17 +137,17 @@ export default function Player() {
           <div className="grid grid-cols-[1fr_auto_1fr] items-center">
             <div className="col-start-2 flex items-center gap-6">
               <button onClick={radio.controls.previous} aria-label="Previous song" className="transition hover:opacity-70">
-                <PreviousIcon className="size-9" />
+                <PreviousIcon className="size-9 md:size-11" />
               </button>
               <button
                 onClick={isPlaying ? radio.controls.pause : radio.controls.play}
                 aria-label={isPlaying ? "Pause" : "Play"}
                 className="transition hover:opacity-70"
               >
-                {isPlaying ? <PauseIcon className="size-12" /> : <PlayIcon className="size-12" />}
+                {isPlaying ? <PauseIcon className="size-12 md:size-16" /> : <PlayIcon className="size-12 md:size-16" />}
               </button>
               <button onClick={radio.controls.next} aria-label="Next song" className="transition hover:opacity-70">
-                <NextIcon className="size-9" />
+                <NextIcon className="size-9 md:size-11" />
               </button>
             </div>
             <div className="justify-self-end">
@@ -184,10 +189,6 @@ export default function Player() {
               )}
             </div>
           )}
-
-          <button onClick={radio.goOffAir} className="text-xs text-neutral-500 underline">
-            Go off air
-          </button>
         </section>
       )}
     </main>
