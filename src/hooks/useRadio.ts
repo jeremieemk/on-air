@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createDucker } from "@/lib/ducking";
+import type { Language } from "@/lib/settings";
 import * as spotify from "@/lib/spotify";
 import { useCommentaries } from "./useCommentaries";
 import { usePlayerState } from "./usePlayerState";
@@ -25,10 +26,10 @@ const VOICE_LEVEL = 0.8;
 // How the DJ speaks: over the end of the song (music ducked), or with the music paused before the next song
 type Mode = "over" | "pause";
 
-export function useRadio() {
+export function useRadio(language: Language) {
   const player = usePlayerState();
   const { track, progressMs, isPlaying, volumePercent, supportsVolume } = player;
-  const commentaries = useCommentaries();
+  const commentaries = useCommentaries(language);
   const voice = useVoicePlayer();
   const [ducker] = useState(createDucker);
 
@@ -96,7 +97,6 @@ export function useRadio() {
     }
   }, [enabled, voice]);
 
-  const prepared = commentaries.prepared;
   return {
     track,
     progressMs,
@@ -104,8 +104,8 @@ export function useRadio() {
     loggedOut: player.loggedOut,
     enabled,
     toggle,
-    current: track ? prepared[track.id] : undefined,
-    speaking: speakingId ? { trackId: speakingId, elapsed: voice.elapsed, ...prepared[speakingId] } : null,
+    current: track ? commentaries.get(track.id) : undefined,
+    speaking: speakingId ? { trackId: speakingId, elapsed: voice.elapsed, ...commentaries.get(speakingId) } : null,
     // Skip the commentary being spoken; the music is put back as it was
     stopSpeaking: voice.stop,
     controls: {

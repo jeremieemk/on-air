@@ -6,6 +6,8 @@ import { useRadio } from "@/hooks/useRadio";
 import { NextIcon, PauseIcon, PlayIcon, PreviousIcon } from "@/components/ControlIcons";
 import { CoverStage } from "@/components/CoverStage";
 import { MicIcon } from "@/components/MicIcon";
+import { SettingsMenu } from "@/components/SettingsMenu";
+import { useSettings } from "@/hooks/useSettings";
 import { logout } from "@/lib/spotify-auth";
 
 const formatTime = (ms: number) => {
@@ -57,7 +59,8 @@ function VoiceButton({ state, onClick }: { state: MicState; onClick: () => void 
 
 export default function Player() {
   const router = useRouter();
-  const radio = useRadio();
+  const { language } = useSettings();
+  const radio = useRadio(language);
   const { track, progressMs, isPlaying, enabled, current, speaking } = radio;
   const preparing = current?.status === "writing" || current?.status === "voicing";
 
@@ -71,6 +74,7 @@ export default function Player() {
   if (!track && !speaking) {
     return (
       <main className="flex flex-1 items-center justify-center p-6 text-center text-neutral-400">
+        <SettingsMenu />
         Play something on Spotify, on any device, and it will show up here.
       </main>
     );
@@ -83,9 +87,10 @@ export default function Player() {
       className="mx-auto flex w-full flex-1 flex-col justify-center gap-8 p-6"
       style={{ maxWidth: "min(100%, calc(100svh - 19rem), 44rem)" }}
     >
+      <SettingsMenu />
       {track && (
         <section className="space-y-4">
-          <CoverStage track={track} speaking={speaking} />
+          <CoverStage track={track} language={language} speaking={speaking} />
           <div>
             <h1 className="text-2xl font-semibold md:text-3xl">{track.title}</h1>
             <p className="text-neutral-400 md:text-lg">

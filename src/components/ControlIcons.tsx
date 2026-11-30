@@ -59,3 +59,15 @@ export const FlipIcon = ({ className }: IconProps) => (
     <path d="M7.4 13 L7.15 14.8 L9.05 13.7 Z" />
   </Disc>
 );
+
+// A cog: opens the settings
+export const SettingsIcon = ({ className }: IconProps) => (
+  <Disc className={className}>
+    {[0, 45, 90, 135, 180, 225, 270, 315].map((angle) => (
+      <rect key={angle} x="11.1" y="5.6" width="1.8" height="2.4" rx="0.3" transform={`rotate(${angle} 12 12)`} />
+    ))}
+    <circle cx="12" cy="12" r="4.4" />
+    {/* The hole in the middle of the cog */}
+    <circle cx="12" cy="12" r="1.6" fill="white" stroke="white" />
+  </Disc>
+);

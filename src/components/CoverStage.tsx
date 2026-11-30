@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useTrackFacts } from "@/hooks/useTrackFacts";
 import { fitFontSize } from "@/lib/fit-text";
+import type { Language } from "@/lib/settings";
 import type { Track } from "@/lib/track";
 import type { Word } from "@/lib/voice";
 import { FlipIcon } from "./ControlIcons";
@@ -40,15 +41,17 @@ const FACE = "absolute inset-0 overflow-hidden rounded-lg bg-neutral-900 backfac
 // and the captions take its place. A click flips it over to the song's credits.
 export function CoverStage({
   track,
+  language,
   speaking,
 }: {
   track: Track;
+  language: Language;
   speaking: { words?: Word[]; elapsed: number } | null;
 }) {
   // The song whose credits are showing: a new song always starts on its cover
   const [flippedId, setFlippedId] = useState<string | null>(null);
   const flipped = flippedId === track.id;
-  const facts = useTrackFacts(track);
+  const facts = useTrackFacts(track, language);
   const flip = () => setFlippedId(flipped ? null : track.id);
 
   return (

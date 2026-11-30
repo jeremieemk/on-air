@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { Commentary } from "@/lib/liner-notes";
+import type { Language } from "@/lib/settings";
 import type { Track } from "@/lib/track";
 import type { Voice, Word } from "@/lib/voice";
 
@@ -37,14 +38,14 @@ function keepRecent(all: Record<string, Prepared>) {
 const postJson = (url: string, body: unknown) =>
   fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
-async function writeCommentary({ id, title, artist, album }: Track): Promise<Commentary> {
-  const res = await postJson("/api/commentary", { id, title, artist, album });
+async function writeCommentary({ id, title, artist, album }: Track, language: Language): Promise<Commentary> {
+  const res = await postJson("/api/commentary", { id, title, artist, album, language });
   if (!res.ok) throw new Error((await res.json()).error);
   return res.json();
 }
 
-async function recordVoice(script: string) {
-  const res = await postJson("/api/voice", { text: script });
+async function recordVoice(script: string, language: Language) {
+  const res = await postJson("/api/voice", { text: script, language });
   if (!res.ok) throw new Error((await res.json()).error);
   const { audioBase64, words, duration }: Voice = await res.json();
   const bytes = Uint8Array.from(atob(audioBase64), (c) => c.charCodeAt(0));
@@ -52,8 +53,9 @@ async function recordVoice(script: string) {
   return { audioUrl, words, duration };
 }
 
-// Researches, writes and voices commentaries, one per song, cached in memory
-export function useCommentaries() {
+// Researches, writes and voices commentaries, one per song and language, cached in memory.
+// Callers use track ids: the language in use picks which commentary they get.
+export function useCommentaries(language: Language) {
   const [prepared, setPrepared] = useState<Record<string, Prepared>>({});
   // Mirrors the state synchronously, so callers can read a commentary right after it's ready
   const preparedRef = useRef(prepared);
@@ -67,7 +69,7 @@ export function useCommentaries() {
 
   const prepare = useCallback(
     async (track: Track) => {
-      const { id } = track;
+      const id = `${language}:${track.id}`;
       const existing = preparedRef.current[id];
       if (inProgressRef.current.has(id) || (existing && existing.status !== "error")) return;
       // After a failure, wait a little before retrying, and give up after a few attempts
@@ -78,9 +80,9 @@ export function useCommentaries() {
       let commentary: Commentary | undefined;
       try {
         update(id, { status: "writing" });
-        commentary = await writeCommentary(track);
+        commentary = await writeCommentary(track, language);
         update(id, { status: "voicing", commentary });
-        update(id, { status: "ready", commentary, ...(await recordVoice(commentary.script)) });
+        update(id, { status: "ready", commentary, ...(await recordVoice(commentary.script, language)) });
       } catch (error) {
         console.error("Commentary failed:", error);
         failuresRef.current.set(id, { count: (failures?.count ?? 0) + 1, at: Date.now() });
@@ -89,10 +91,14 @@ export function useCommentaries() {
         inProgressRef.current.delete(id);
       }
     },
-    [update]
+    [update, language]
   );
 
-  const get = useCallback((id: string): Prepared | undefined => preparedRef.current[id], []);
+  const get = useCallback(
+    (trackId: string): Prepared | undefined => preparedRef.current[`${language}:${trackId}`],
+    [language]
+  );
 
+  // prepared changes whenever a commentary moves on, so callers re-render and read it with get
   return useMemo(() => ({ prepared, prepare, get }), [prepared, prepare, get]);
 }
