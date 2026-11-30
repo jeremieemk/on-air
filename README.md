@@ -1,6 +1,7 @@
-# Liner Notes
+# On Air - a nerdy radio DJ for your Spotify
 
-A radio DJ for your Spotify. As a song ends, a voice tells you about it: who made it, where, and the story behind it. Flip the cover for the credits.
+As a song ends, a voice tells you about it: who made it, where, and the story behind it. 
+Flip the cover for the credits.
 
 Built with Next.js, Perplexity (research) and ElevenLabs (voice).
 

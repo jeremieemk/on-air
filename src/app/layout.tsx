@@ -16,7 +16,7 @@ const anton = Anton({
 });
 
 export const metadata: Metadata = {
-  title: "Liner Notes",
+  title: "On Air",
   description: "A radio host for your Spotify, voiced by ElevenLabs",
 };
 

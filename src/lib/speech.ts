@@ -28,11 +28,11 @@ export async function speak(text: string, voice: VoiceId, language: Language): P
 
 // What each voice says when previewed in the settings
 const GREETINGS: Record<Language, string> = {
-  en: "Good evening, and welcome to Liner Notes. I'll be with you between the songs, with the stories behind them.",
-  fr: "Bonsoir, et bienvenue dans Liner Notes. Je serai avec vous entre les morceaux, avec les histoires qui se cachent derrière.",
-  es: "Buenas noches, y bienvenidos a Liner Notes. Estaré con ustedes entre canción y canción, con las historias que hay detrás.",
-  pt: "Boa noite, e bem-vindos ao Liner Notes. Vou estar com vocês entre as músicas, com as histórias por trás delas.",
-  ca: "Bona nit, i benvinguts a Liner Notes. Seré amb vosaltres entre cançó i cançó, amb les històries que hi ha al darrere.",
+  en: "Good evening, and welcome to On Air. I'll be with you between the songs, with the stories behind them.",
+  fr: "Bonsoir, et bienvenue dans On Air. Je serai avec vous entre les morceaux, avec les histoires qui se cachent derrière.",
+  es: "Buenas noches, y bienvenidos a On Air. Estaré con ustedes entre canción y canción, con las historias que hay detrás.",
+  pt: "Boa noite, e bem-vindos ao On Air. Vou estar com vocês entre as músicas, com as histórias por trás delas.",
+  ca: "Bona nit, i benvinguts a On Air. Seré amb vosaltres entre cançó i cançó, amb les històries que hi ha al darrere.",
 };
 
 // Recorded once per voice and language, then served from the cache

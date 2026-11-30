@@ -23,7 +23,7 @@ export default function Home() {
     <Frame>
       <main className="flex flex-1 flex-col items-center justify-center gap-10 p-6 text-center">
         <div className="space-y-5">
-          <h1 className="font-display text-[clamp(4rem,16vw,11rem)] leading-[0.85] uppercase">Liner Notes</h1>
+          <h1 className="font-display text-[clamp(4rem,16vw,11rem)] leading-[0.85] uppercase">On Air</h1>
           <p className="mx-auto max-w-md text-lg text-neutral-300 md:text-2xl">
             A radio host for your Spotify. When a song ends, a voice tells you the story behind it.
           </p>
