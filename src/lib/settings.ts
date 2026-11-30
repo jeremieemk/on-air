@@ -11,10 +11,25 @@ export const LANGUAGES = {
 
 export type Language = keyof typeof LANGUAGES;
 
-export type Settings = { language: Language };
+// ElevenLabs voices that suit a radio host; every one speaks all the languages above
+export const VOICES = {
+  JBFqnCBsd6RMkjVDRZzb: { name: "George", description: "Warm British storyteller" },
+  nPczCjzI2devNBz1zQrb: { name: "Brian", description: "Deep and resonant" },
+  CwhRBWXzGAHq8TQ4Fs17: { name: "Roger", description: "Laid-back and casual" },
+  pFZP5JQG7iQjIQuC4Bku: { name: "Lily", description: "Velvety British" },
+  EXAVITQu4vr4xnSDxMaL: { name: "Sarah", description: "Warm and confident" },
+} as const;
+
+export type VoiceId = keyof typeof VOICES;
+
+export type Settings = { language: Language; voice: VoiceId };
 
 const KEY = "liner-notes-settings";
-export const DEFAULT_SETTINGS: Settings = { language: "en" };
+export const DEFAULT_SETTINGS: Settings = { language: "en", voice: "JBFqnCBsd6RMkjVDRZzb" };
+
+export const isLanguage = (value: unknown): value is Language =>
+  typeof value === "string" && value in LANGUAGES;
+export const isVoice = (value: unknown): value is VoiceId => typeof value === "string" && value in VOICES;
 
 const listeners = new Set<() => void>();
 let current: Settings | null = null;
@@ -22,7 +37,10 @@ let current: Settings | null = null;
 function load(): Settings {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? "{}");
-    return { language: saved.language in LANGUAGES ? saved.language : DEFAULT_SETTINGS.language };
+    return {
+      language: isLanguage(saved.language) ? saved.language : DEFAULT_SETTINGS.language,
+      voice: isVoice(saved.voice) ? saved.voice : DEFAULT_SETTINGS.voice,
+    };
   } catch {
     return DEFAULT_SETTINGS;
   }

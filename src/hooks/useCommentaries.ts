@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { Commentary } from "@/lib/liner-notes";
-import type { Language } from "@/lib/settings";
+import type { Language, Settings, VoiceId } from "@/lib/settings";
 import type { Track } from "@/lib/track";
 import type { Voice, Word } from "@/lib/voice";
 
@@ -44,8 +44,8 @@ async function writeCommentary({ id, title, artist, album }: Track, language: La
   return res.json();
 }
 
-async function recordVoice(script: string, language: Language) {
-  const res = await postJson("/api/voice", { text: script, language });
+async function recordVoice(script: string, voice: VoiceId, language: Language) {
+  const res = await postJson("/api/voice", { text: script, voice, language });
   if (!res.ok) throw new Error((await res.json()).error);
   const { audioBase64, words, duration }: Voice = await res.json();
   const bytes = Uint8Array.from(atob(audioBase64), (c) => c.charCodeAt(0));
@@ -53,9 +53,9 @@ async function recordVoice(script: string, language: Language) {
   return { audioUrl, words, duration };
 }
 
-// Researches, writes and voices commentaries, one per song and language, cached in memory.
-// Callers use track ids: the language in use picks which commentary they get.
-export function useCommentaries(language: Language) {
+// Researches, writes and voices commentaries, one per song, language and voice, cached in memory.
+// Callers use track ids: the settings in use pick which commentary they get.
+export function useCommentaries({ language, voice }: Settings) {
   const [prepared, setPrepared] = useState<Record<string, Prepared>>({});
   // Mirrors the state synchronously, so callers can read a commentary right after it's ready
   const preparedRef = useRef(prepared);
@@ -69,7 +69,7 @@ export function useCommentaries(language: Language) {
 
   const prepare = useCallback(
     async (track: Track) => {
-      const id = `${language}:${track.id}`;
+      const id = `${language}:${voice}:${track.id}`;
       const existing = preparedRef.current[id];
       if (inProgressRef.current.has(id) || (existing && existing.status !== "error")) return;
       // After a failure, wait a little before retrying, and give up after a few attempts
@@ -82,7 +82,7 @@ export function useCommentaries(language: Language) {
         update(id, { status: "writing" });
         commentary = await writeCommentary(track, language);
         update(id, { status: "voicing", commentary });
-        update(id, { status: "ready", commentary, ...(await recordVoice(commentary.script, language)) });
+        update(id, { status: "ready", commentary, ...(await recordVoice(commentary.script, voice, language)) });
       } catch (error) {
         console.error("Commentary failed:", error);
         failuresRef.current.set(id, { count: (failures?.count ?? 0) + 1, at: Date.now() });
@@ -91,12 +91,12 @@ export function useCommentaries(language: Language) {
         inProgressRef.current.delete(id);
       }
     },
-    [update, language]
+    [update, language, voice]
   );
 
   const get = useCallback(
-    (trackId: string): Prepared | undefined => preparedRef.current[`${language}:${trackId}`],
-    [language]
+    (trackId: string): Prepared | undefined => preparedRef.current[`${language}:${voice}:${trackId}`],
+    [language, voice]
   );
 
   // prepared changes whenever a commentary moves on, so callers re-render and read it with get

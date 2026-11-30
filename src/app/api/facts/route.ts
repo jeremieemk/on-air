@@ -1,5 +1,5 @@
 import { getLinerNotes } from "@/lib/liner-notes";
-import { LANGUAGES, type Language } from "@/lib/settings";
+import { isLanguage, type Language } from "@/lib/settings";
 import type { SongKey } from "@/lib/track";
 
 export const maxDuration = 120;
@@ -9,7 +9,7 @@ export async function POST(request: Request) {
   if (!track?.id || !track.title || !track.artist) {
     return Response.json({ error: "Missing track id, title or artist" }, { status: 400 });
   }
-  if (!(language in LANGUAGES)) {
+  if (!isLanguage(language)) {
     return Response.json({ error: "Unknown language" }, { status: 400 });
   }
 

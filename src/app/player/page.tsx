@@ -59,8 +59,8 @@ function VoiceButton({ state, onClick }: { state: MicState; onClick: () => void 
 
 export default function Player() {
   const router = useRouter();
-  const { language } = useSettings();
-  const radio = useRadio(language);
+  const settings = useSettings();
+  const radio = useRadio(settings);
   const { track, progressMs, isPlaying, enabled, current, speaking } = radio;
   const preparing = current?.status === "writing" || current?.status === "voicing";
 
@@ -90,7 +90,7 @@ export default function Player() {
       <SettingsMenu />
       {track && (
         <section className="space-y-4">
-          <CoverStage track={track} language={language} speaking={speaking} />
+          <CoverStage track={track} language={settings.language} speaking={speaking} />
           <div>
             <h1 className="text-2xl font-semibold md:text-3xl">{track.title}</h1>
             <p className="text-neutral-400 md:text-lg">

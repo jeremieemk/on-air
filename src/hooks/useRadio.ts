@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createDucker } from "@/lib/ducking";
-import type { Language } from "@/lib/settings";
+import type { Settings } from "@/lib/settings";
 import * as spotify from "@/lib/spotify";
 import { useCommentaries } from "./useCommentaries";
 import { usePlayerState } from "./usePlayerState";
@@ -26,10 +26,10 @@ const VOICE_LEVEL = 0.8;
 // How the DJ speaks: over the end of the song (music ducked), or with the music paused before the next song
 type Mode = "over" | "pause";
 
-export function useRadio(language: Language) {
+export function useRadio(settings: Settings) {
   const player = usePlayerState();
   const { track, progressMs, isPlaying, volumePercent, supportsVolume } = player;
-  const commentaries = useCommentaries(language);
+  const commentaries = useCommentaries(settings);
   const voice = useVoicePlayer();
   const [ducker] = useState(createDucker);
 
