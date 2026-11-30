@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useRadio, type Prepared } from "@/hooks/useRadio";
 import { NextIcon, PauseIcon, PlayIcon, PreviousIcon } from "@/components/ControlIcons";
+import { CoverStage } from "@/components/CoverStage";
 import { MicIcon } from "@/components/MicIcon";
-import type { Word } from "@/lib/voice";
 import { logout } from "@/lib/spotify-auth";
 
 const formatTime = (ms: number) => {
@@ -18,6 +18,7 @@ type VoiceStatus = Prepared["status"] | "speaking" | "offAir";
 // Shown as a tooltip and read by screen readers; the button itself has no text
 const VOICE_LABEL: Record<VoiceStatus, string> = {
   writing: "Researching the song…",
+  written: "Hear the commentary now",
   voicing: "Recording the commentary…",
   ready: "Hear the commentary now",
   error: "Couldn't prepare a commentary for this song",
@@ -38,6 +39,7 @@ function VoiceButton({
   const style = {
     offAir: "text-white hover:opacity-70",
     writing: "text-neutral-500 animate-pulse",
+    written: "text-white hover:opacity-70",
     voicing: "text-neutral-500 animate-pulse",
     ready: "text-white hover:opacity-70",
     error: "text-neutral-700",
@@ -62,22 +64,6 @@ function VoiceButton({
         {VOICE_LABEL[status]}
       </span>
     </div>
-  );
-}
-
-// Live captions: words already said are shown, the rest stays hidden until the voice gets there
-function Captions({ words, elapsed }: { words: Word[]; elapsed: number }) {
-  return (
-    <p className="text-lg leading-relaxed md:text-xl">
-      {words.map((word, i) => (
-        <span
-          key={i}
-          className={`transition-opacity duration-300 ${word.start <= elapsed ? "opacity-100" : "opacity-0"}`}
-        >
-          {word.text}{" "}
-        </span>
-      ))}
-    </p>
   );
 }
 
@@ -111,10 +97,7 @@ export default function Player() {
     >
       {track && (
         <section className="space-y-4">
-          {track.artUrl && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={track.artUrl} alt="" className="aspect-square w-full rounded-lg object-cover" />
-          )}
+          <CoverStage artUrl={track.artUrl} speaking={speaking} />
           <div>
             <h1 className="text-2xl font-semibold md:text-3xl">{track.title}</h1>
             <p className="text-neutral-400 md:text-lg">
@@ -162,8 +145,6 @@ export default function Player() {
 
       {onAir && (
         <section className="space-y-4">
-          {speaking?.words && <Captions words={speaking.words} elapsed={speaking.elapsed} />}
-
           {!speaking && lastSpoken?.commentary && (
             <div className="space-y-3 text-sm">
               <button
