@@ -6,14 +6,10 @@ import { useRadio } from "@/hooks/useRadio";
 import { NextIcon, PauseIcon, PlayIcon, PreviousIcon } from "@/components/ControlIcons";
 import { CoverStage } from "@/components/CoverStage";
 import { MicIcon } from "@/components/MicIcon";
+import { ProgressBar } from "@/components/ProgressBar";
 import { SettingsMenu } from "@/components/SettingsMenu";
 import { useSettings } from "@/hooks/useSettings";
 import { logout } from "@/lib/spotify-auth";
-
-const formatTime = (ms: number) => {
-  const s = Math.floor(ms / 1000);
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-};
 
 type MicState = "off" | "preparing" | "on" | "speaking";
 
@@ -97,18 +93,7 @@ export default function Player() {
               {track.artist} · {track.album}
             </p>
           </div>
-          <div className="space-y-1">
-            <div className="h-1 overflow-hidden rounded bg-neutral-800">
-              <div
-                className="h-full bg-white transition-[width] duration-1000 ease-linear"
-                style={{ width: `${Math.min(100, (progressMs / track.durationMs) * 100)}%` }}
-              />
-            </div>
-            <div className="flex justify-between text-xs text-neutral-500 tabular-nums">
-              <span>{formatTime(progressMs)}</span>
-              <span>{formatTime(track.durationMs)}</span>
-            </div>
-          </div>
+          <ProgressBar progressMs={progressMs} durationMs={track.durationMs} onSeek={radio.controls.seek} />
           {/* Transport in the middle, the DJ's mic on the right */}
           <div className="grid grid-cols-[1fr_auto_1fr] items-center">
             <div className="col-start-2 flex items-center gap-6">

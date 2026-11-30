@@ -113,6 +113,7 @@ export function useRadio(settings: Settings) {
       pause: () => spotify.pause(),
       next: () => spotify.next(),
       previous: () => spotify.previous(),
+      seek: (ms: number) => spotify.seek(ms).catch(console.error),
     },
   };
 }

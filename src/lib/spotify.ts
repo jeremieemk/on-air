@@ -69,6 +69,8 @@ export const play = () => spotify("/me/player/play", { method: "PUT" });
 export const pause = () => spotify("/me/player/pause", { method: "PUT" });
 export const next = () => spotify("/me/player/next", { method: "POST" });
 export const previous = () => spotify("/me/player/previous", { method: "POST" });
+export const seek = (positionMs: number) =>
+  spotify(`/me/player/seek?position_ms=${Math.round(positionMs)}`, { method: "PUT" });
 
 export const setVolume = (percent: number) =>
   spotify(`/me/player/volume?volume_percent=${Math.round(percent)}`, { method: "PUT" });
