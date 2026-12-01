@@ -2,7 +2,7 @@
 
 You pick the music. As a song ends, a DJ talks over the outro: who made it, where, and the story behind it. The music ducks under the voice, and the talk ends before the next song starts. Flip the cover for the credits.
 
-<!-- ![On Air](public/demo.gif) -->
+![On Air](public/demo.gif)
 
 ## How it works
 
