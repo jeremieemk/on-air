@@ -1,4 +1,4 @@
-# On Air - a nerdy radio DJ for your Spotify
+# On Air – a radio DJ for your Spotify playlist
 
 You pick the music. As a song ends, a DJ talks over the outro: who made it, where, and the story behind it. The music ducks under the voice, and the talk ends before the next song starts. Flip the cover for the credits.
 
